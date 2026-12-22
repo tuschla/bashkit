@@ -549,7 +549,7 @@ mod brace_expansion_dos {
     use super::*;
 
     /// TM-DOS-041: Brace expansion {1..N} must cap range size.
-    /// Ranges exceeding 10,000 elements are treated as literals.
+    /// Ranges over 100,000 elements are rejected before execution.
     #[tokio::test]
     async fn security_audit_brace_expansion_capped() {
         let limits = ExecutionLimits::new()
@@ -592,10 +592,41 @@ mod brace_expansion_dos {
         );
     }
 
+    /// TM-DOS-041: a range between the runtime and the static cap used to stay
+    /// literal without a message, so a loop over it ran once.
+    #[tokio::test]
+    async fn security_audit_brace_range_over_runtime_cap_is_an_error() {
+        let mut bash = Bash::new();
+        let result = bash.exec("set -- {1..10000}; echo $#").await.unwrap();
+        assert_eq!(result.stdout, "10000\n");
+
+        for script in [
+            "for i in {1..10001}; do echo $i; done",
+            "echo {10001..1}",
+            "a=({1..10001})",
+            "echo x{a,b}{1..10001}",
+        ] {
+            let err = bash.exec(script).await.unwrap_err().to_string();
+            assert!(err.contains("brace range too large"), "{script}: {err}");
+            assert!(err.contains("(max 10000)"), "{script}: {err}");
+        }
+
+        let zeros = "0".repeat(2000);
+        let err = bash
+            .exec(&format!("echo {{{zeros}..1}}"))
+            .await
+            .unwrap_err();
+        assert!(err.to_string().contains("brace range too wide"), "{err}");
+
+        // Not a brace expansion in bash either.
+        let result = bash.exec("x={1..10001}; echo $x '{1..10001}'").await;
+        assert_eq!(result.unwrap().stdout, "{1..10001} {1..10001}\n");
+    }
+
     /// TM-DOS-042: Combinatorial blowup `{1..100}{1..100}{1..100}` (= 1M) cannot
-    /// allocate more than the runtime cap of 100k strings. Each individual range
-    /// passes the static check, so this exercises the runtime cap in
-    /// `expand_braces_capped`.
+    /// allocate more than the runtime cap of 100k strings, and stopping there
+    /// is an error. Each individual range passes the static check, so this
+    /// exercises the runtime cap in `expand_braces_capped`.
     #[tokio::test]
     async fn security_audit_brace_expansion_combinatorial_capped() {
         let limits = ExecutionLimits::new()
@@ -603,21 +634,15 @@ mod brace_expansion_dos {
             .timeout(Duration::from_secs(15));
         let mut bash = Bash::builder().limits(limits).build();
 
-        // Pipe through `wc -w` so we don't materialise the whole expansion in stdout.
-        let result = bash
+        let err = bash
             .exec("echo {1..100}{1..100}{1..100} | wc -w")
             .await
-            .expect("combinatorial expansion must not panic or OOM");
-        let count: usize = result.stdout.trim().parse().unwrap_or(usize::MAX);
+            .unwrap_err()
+            .to_string();
+        assert!(err.contains("brace expansion too large"), "{err}");
 
-        // Hard upper bound: runtime cap is 100k, plus one literal "tail" string
-        // that the loop emits when count >= max.
-        assert!(
-            count <= 200_000,
-            "combinatorial expansion produced {count} words, expected <= 200000",
-        );
-        // And it must produce *something* — sanity check that the call ran.
-        assert!(count > 0, "combinatorial expansion returned no output");
+        let result = bash.exec("echo {1..100}{1..100} | wc -w").await.unwrap();
+        assert_eq!(result.stdout.trim(), "10000");
     }
 }
 

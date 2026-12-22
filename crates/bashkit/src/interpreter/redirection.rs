@@ -215,7 +215,7 @@ impl Interpreter {
                 }
                 let word = redirect.target.clone();
                 let mut words = Vec::new();
-                let braced = self.brace_expand_word(&word);
+                let braced = self.brace_expand_word(&word)?;
                 for part in braced.as_deref().unwrap_or(std::slice::from_ref(&word)) {
                     let fields = self.expand_word_to_fields(part).await?;
                     if part.quoted && !part.has_unquoted_glob {

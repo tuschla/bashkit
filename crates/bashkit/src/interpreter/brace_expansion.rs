@@ -10,7 +10,8 @@ impl Interpreter {
     /// Expand brace patterns like {a,b,c} or {1..5}
     /// Returns a Vec of expanded strings, or a single-element Vec if no braces
     /// THREAT[TM-DOS-042]: Cap total expansion count to prevent combinatorial OOM.
-    pub(super) fn expand_braces(&self, s: &str) -> Vec<String> {
+    /// Reaching a cap is an error, never a shorter or unexpanded word list.
+    pub(super) fn expand_braces(&self, s: &str) -> Result<Vec<String>> {
         const MAX_BRACE_EXPANSION_TOTAL: usize = 100_000;
         let mut count = 0;
         let mut bytes = 0;
@@ -33,13 +34,10 @@ impl Interpreter {
         bytes: &mut usize,
         max: usize,
         recursion_depth: usize,
-    ) -> Vec<String> {
+    ) -> Result<Vec<String>> {
         const MAX_BRACE_EXPANSION_DEPTH: usize = 100;
-        if *count >= max
-            || *bytes >= Self::MAX_EXPANSION_RESULT_BYTES
-            || recursion_depth >= MAX_BRACE_EXPANSION_DEPTH
-        {
-            return vec![s.to_string()];
+        if recursion_depth >= MAX_BRACE_EXPANSION_DEPTH {
+            return Ok(vec![s.to_string()]);
         }
 
         // Find the first brace that has a matching close brace
@@ -93,7 +91,7 @@ impl Interpreter {
                     recursion_depth,
                 );
             }
-            _ => return vec![s.to_string()],
+            _ => return Ok(vec![s.to_string()]),
         };
 
         let prefix: String = chars[..start].iter().collect();
@@ -113,20 +111,18 @@ impl Interpreter {
         }
 
         // Check for range expansion like {1..5} or {a..z}
-        if let Some(range_result) = self.try_expand_range(&brace_content) {
+        if let Some(range_result) = self.try_expand_range(&brace_content)? {
             let mut results = Vec::new();
             for item in range_result {
-                if *count >= max || *bytes >= Self::MAX_EXPANSION_RESULT_BYTES {
-                    break;
-                }
+                Self::check_brace_total(*count, *bytes, max)?;
                 let expanded = format!("{}{}{}", prefix, item, suffix);
                 let sub =
-                    self.expand_braces_capped(&expanded, count, bytes, max, recursion_depth + 1);
+                    self.expand_braces_capped(&expanded, count, bytes, max, recursion_depth + 1)?;
                 *count += sub.len();
                 *bytes += sub.iter().map(String::len).sum::<usize>();
                 results.extend(sub);
             }
-            return results;
+            return Ok(results);
         }
 
         // List expansion like {a,b,c}
@@ -147,17 +143,32 @@ impl Interpreter {
 
         let mut results = Vec::new();
         for item in items {
-            if *count >= max || *bytes >= Self::MAX_EXPANSION_RESULT_BYTES {
-                break;
-            }
+            Self::check_brace_total(*count, *bytes, max)?;
             let expanded = format!("{}{}{}", prefix, item, suffix);
-            let sub = self.expand_braces_capped(&expanded, count, bytes, max, recursion_depth + 1);
+            let sub =
+                self.expand_braces_capped(&expanded, count, bytes, max, recursion_depth + 1)?;
             *count += sub.len();
             *bytes += sub.iter().map(String::len).sum::<usize>();
             results.extend(sub);
         }
 
-        results
+        Ok(results)
+    }
+
+    /// More items follow, so stopping here would drop them.
+    fn check_brace_total(count: usize, bytes: usize, max: usize) -> Result<()> {
+        if count >= max {
+            return Err(brace_limit(format!(
+                "brace expansion too large (max {max} words)"
+            )));
+        }
+        if bytes >= Self::MAX_EXPANSION_RESULT_BYTES {
+            return Err(brace_limit(format!(
+                "brace expansion too large (max {} bytes)",
+                Self::MAX_EXPANSION_RESULT_BYTES
+            )));
+        }
+        Ok(())
     }
 
     /// The group opening at `start` is not a brace expansion: keep text up to
@@ -170,13 +181,14 @@ impl Interpreter {
         bytes: &mut usize,
         max: usize,
         recursion_depth: usize,
-    ) -> Vec<String> {
+    ) -> Result<Vec<String>> {
         let head: String = chars[..=start].iter().collect();
         let rest: String = chars[start + 1..].iter().collect();
-        self.expand_braces_capped(&rest, count, bytes, max, recursion_depth + 1)
+        let tails = self.expand_braces_capped(&rest, count, bytes, max, recursion_depth + 1)?;
+        Ok(tails
             .into_iter()
             .map(|tail| format!("{head}{tail}"))
-            .collect()
+            .collect())
     }
 
     /// Brace-expand a word before any other expansion, as bash does.
@@ -191,9 +203,9 @@ impl Interpreter {
     /// Backslashes stay escapes, as in the lexer's quoted-glob convention
     /// (`a"{"b,c}{1,2}` arrives as `a\{b,c}{1,2}`). Fully quoted words never
     /// brace-expand.
-    pub(super) fn brace_expand_word(&self, word: &Word) -> Option<Vec<Word>> {
+    pub(super) fn brace_expand_word(&self, word: &Word) -> Result<Option<Vec<Word>>> {
         if word.quoted && !word.has_unquoted_glob {
-            return None;
+            return Ok(None);
         }
         let quoted_at = |i: usize| word.part_quoted.get(i).copied().unwrap_or(word.quoted);
         let has_brace =
@@ -201,7 +213,7 @@ impl Interpreter {
                 |(i, p)| matches!(p, WordPart::Literal(t) if !quoted_at(i) && t.contains('{')),
             );
         if !has_brace {
-            return None;
+            return Ok(None);
         }
         let mut text = String::new();
         for (i, part) in word.parts.iter().enumerate() {
@@ -210,17 +222,22 @@ impl Interpreter {
                     for ch in t.chars() {
                         if is_brace_placeholder(ch) {
                             // Cannot encode this word; leave it unexpanded.
-                            return None;
+                            return Ok(None);
                         }
                         text.push(ch);
                     }
                 }
-                _ => text.push(placeholder_for(i)?),
+                _ => {
+                    let Some(ch) = placeholder_for(i) else {
+                        return Ok(None);
+                    };
+                    text.push(ch);
+                }
             }
         }
-        let expanded = self.expand_braces(&text);
+        let expanded = self.expand_braces(&text)?;
         if expanded.len() == 1 && expanded[0] == text {
-            return None;
+            return Ok(None);
         }
         let mut words = Vec::with_capacity(expanded.len());
         for item in expanded {
@@ -256,19 +273,19 @@ impl Interpreter {
                 raw: None,
             });
         }
-        Some(words)
+        Ok(Some(words))
     }
 
     /// Try to expand a range like 1..5, a..z, or 1..10..2
     /// THREAT[TM-DOS-041]: Cap range size to prevent OOM from {1..999999999}
-    pub(super) fn try_expand_range(&self, content: &str) -> Option<Vec<String>> {
+    pub(super) fn try_expand_range(&self, content: &str) -> Result<Option<Vec<String>>> {
         /// Maximum number of elements in a brace range expansion
         const MAX_BRACE_RANGE: u64 = 10_000;
 
         // Check for .. separator: accept {start..end} or {start..end..step}
         let parts: Vec<&str> = content.split("..").collect();
         if parts.len() != 2 && parts.len() != 3 {
-            return None;
+            return Ok(None);
         }
 
         let start = parts[0];
@@ -282,7 +299,7 @@ impl Interpreter {
                     // bash treats a zero step as 1.
                     Ok(0) => 1,
                     Ok(s) => s,
-                    Err(_) => return None,
+                    Err(_) => return Ok(None),
                 }
             } else if start_num <= end_num {
                 1
@@ -294,7 +311,11 @@ impl Interpreter {
             let abs_diff = (end_num as i128 - start_num as i128).unsigned_abs();
             let range_size = abs_diff / abs_step + 1;
             if range_size > MAX_BRACE_RANGE as u128 {
-                return None; // Treat as literal — too large
+                // Same report as the parser's static check, which only
+                // rejects ranges past a higher count.
+                return Err(brace_limit(format!(
+                    "brace range too large: {{{start_num}..{end_num}}} produces {range_size} elements (max {MAX_BRACE_RANGE})"
+                )));
             }
 
             let mut results = Vec::new();
@@ -323,11 +344,15 @@ impl Interpreter {
             const MAX_BRACE_ZERO_PAD_WIDTH: usize = 1024;
             const MAX_BRACE_RANGE_BYTES: u128 = 16 * 1024 * 1024;
             if width > MAX_BRACE_ZERO_PAD_WIDTH {
-                return None;
+                return Err(brace_limit(format!(
+                    "brace range too wide: items padded to {width} characters (max {MAX_BRACE_ZERO_PAD_WIDTH})"
+                )));
             }
             let est_item_bytes = width.max(20) as u128;
             if range_size.saturating_mul(est_item_bytes) > MAX_BRACE_RANGE_BYTES {
-                return None;
+                return Err(brace_limit(format!(
+                    "brace range too large (max {MAX_BRACE_RANGE_BYTES} bytes)"
+                )));
             }
             let mut i = start_num as i128;
             let end = end_num as i128;
@@ -342,7 +367,7 @@ impl Interpreter {
                     i += effective_step;
                 }
             }
-            return Some(results);
+            return Ok(Some(results));
         }
 
         // Try character range (single chars only)
@@ -355,7 +380,7 @@ impl Interpreter {
                     match parts[2].parse::<i64>() {
                         Ok(0) => 1,
                         Ok(s) => s,
-                        Err(_) => return None,
+                        Err(_) => return Ok(None),
                     }
                 } else {
                     1
@@ -385,11 +410,11 @@ impl Interpreter {
                         };
                     }
                 }
-                return Some(results);
+                return Ok(Some(results));
             }
         }
 
-        None
+        Ok(None)
     }
 
     /// Split brace content by commas, respecting nested braces
@@ -431,6 +456,12 @@ impl Interpreter {
 
         items
     }
+}
+
+/// THREAT[TM-DOS-041/042]: a brace cap ends the execution like the word-split
+/// limits do; a literal or shortened word list would pass for a result.
+fn brace_limit(message: String) -> crate::error::Error {
+    crate::limits::LimitExceeded::Memory(message).into()
 }
 
 /// Opaque word part `i` is carried as `BASE + 1 + i`.
