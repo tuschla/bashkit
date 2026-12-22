@@ -233,3 +233,34 @@ d\ d
 f\ g
 ".":|"d d"||"./d d":|"f g"|
 ### end
+
+### ls_long_size_is_field_5
+mkdir -p /tmp/lsl5
+printf 12345 > /tmp/lsl5/a.txt
+printf 1 > /tmp/lsl5/b.txt
+ls -l /tmp/lsl5/a.txt /tmp/lsl5/b.txt | awk '{print $1, $2, $5}'
+ls -l /tmp/lsl5 | awk '{s += $5} END {print s}'
+ls -lh /tmp/lsl5/a.txt | awk '{print $5}'
+### expect
+-rw-r--r-- 1 5
+-rw-r--r-- 1 1
+6
+5
+### end
+
+### ls_long_owner_and_group
+touch /tmp/lslog
+ls -l /tmp/lslog | awk -v u="$(id -un)" -v g="$(id -gn)" '{print ($3 == u), ($4 == g)}'
+### expect
+1 1
+### end
+
+### ls_long_symlink_and_directory
+### bash_diff: a directory shows one link, GNU counts its subdirectories
+mkdir -p /tmp/lsld/d/sub
+ln -s d /tmp/lsld/l
+ls -l /tmp/lsld | awk '{print $1, $2, $3, $4, $8, $9, $10}'
+### expect
+drwxr-xr-x 1 sandbox sandbox d  
+lrwxrwxrwx 1 sandbox sandbox l -> d
+### end

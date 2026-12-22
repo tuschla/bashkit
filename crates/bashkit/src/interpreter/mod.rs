@@ -2727,7 +2727,6 @@ impl Interpreter {
             "chown" => Chown,
             "rmdir" => Rmdir,
             // Directory listing and search
-            "ls" => Ls,
             "tree" => Tree,
             "truncate" => Truncate,
             "shuf" => Shuf,
@@ -2945,6 +2944,10 @@ impl Interpreter {
         builtins.insert(
             "find".to_string(),
             Arc::new(builtins::Find::new(clock, &username_val)),
+        );
+        builtins.insert(
+            "ls".to_string(),
+            Arc::new(builtins::Ls::with_username(&username_val)),
         );
         builtins.insert("pgrep".to_string(), Arc::new(builtins::Pgrep::new()));
         builtins.insert("pkill".to_string(), Arc::new(builtins::Pgrep::pkill()));
