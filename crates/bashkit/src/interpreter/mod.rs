@@ -5785,7 +5785,7 @@ impl Interpreter {
         let mut values = Vec::new();
         for w0 in &select_cmd.words {
             // Brace expansion runs first, on the unexpanded word.
-            let braced = self.brace_expand_word(w0);
+            let braced = self.brace_expand_word(w0)?;
             for w in braced.as_deref().unwrap_or(std::slice::from_ref(w0)) {
                 let fields = self.expand_word_to_fields(w).await?;
                 if w.quoted && !w.has_unquoted_glob {
@@ -9510,7 +9510,7 @@ impl Interpreter {
                     continue;
                 }
                 // Brace expansion runs first, on the unexpanded word.
-                let braced = self.brace_expand_word(word0);
+                let braced = self.brace_expand_word(word0)?;
                 for word in braced.as_deref().unwrap_or(std::slice::from_ref(word0)) {
                     // Use field expansion so "${arr[@]}" produces multiple args
                     self.decl_operand_fields = decl;
@@ -15903,13 +15903,9 @@ mod tests {
         let fs: Arc<dyn FileSystem> = Arc::new(InMemoryFs::new());
         let interp = Interpreter::new(Arc::clone(&fs));
         let s = "{a,b}".repeat(50_000);
-        let out = interp.expand_braces(&s);
-        // Must terminate without panic/overflow and stay bounded.
-        let total: usize = out.iter().map(String::len).sum();
-        assert!(
-            total <= Interpreter::MAX_EXPANSION_RESULT_BYTES + 1024,
-            "brace expansion produced {total} bytes — should be byte-capped"
-        );
+        // Must terminate without panic/overflow, and say that it was capped.
+        let error = interp.expand_braces(&s).unwrap_err().to_string();
+        assert!(error.contains("brace expansion too large"), "{error}");
     }
 
     #[test]
@@ -15984,11 +15980,11 @@ mod tests {
         let fs: Arc<dyn FileSystem> = Arc::new(InMemoryFs::new());
         let interp = Interpreter::new(Arc::clone(&fs));
         assert_eq!(
-            interp.try_expand_range("a..z..256"),
+            interp.try_expand_range("a..z..256").unwrap(),
             Some(vec!["a".to_string()])
         );
         assert_eq!(
-            interp.try_expand_range("z..a..-256"),
+            interp.try_expand_range("z..a..-256").unwrap(),
             Some(vec!["z".to_string()])
         );
     }
@@ -16000,13 +15996,16 @@ mod tests {
 
         assert_eq!(
             interp
-                .try_expand_range("9223372036854775802..9223372036854775807..9223372036854775807"),
+                .try_expand_range("9223372036854775802..9223372036854775807..9223372036854775807")
+                .unwrap(),
             Some(vec!["9223372036854775802".to_string()])
         );
         assert_eq!(
-            interp.try_expand_range(
-                "-9223372036854775803..-9223372036854775808..-9223372036854775808"
-            ),
+            interp
+                .try_expand_range(
+                    "-9223372036854775803..-9223372036854775808..-9223372036854775808"
+                )
+                .unwrap(),
             Some(vec!["-9223372036854775803".to_string()])
         );
     }

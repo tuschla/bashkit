@@ -1435,7 +1435,7 @@ impl Interpreter {
                 // Bash brace-expands indexed elements before spotting
                 // `[i]=`, so `([2]=v{1,2})` stores the plain words
                 // `[2]=v1 [2]=v2`; assoc elements never brace-expand.
-                let braces = self.brace_expand_word(word).is_some();
+                let braces = self.brace_expand_word(word)?.is_some();
                 if let Some((kw, vw, kappend)) = split_keyed_word(word).filter(|_| !braces) {
                     let key_text = self.expand_array_word(&kw).await?;
                     // `[k]=~:~` tilde-expands like an assignment value.
@@ -1535,7 +1535,7 @@ impl Interpreter {
     ) -> Result<BudgetedVec<BudgetedString>> {
         // Brace expansion runs first on the unexpanded word, as for command
         // arguments: `a=("x"{1,2})` gives `x1 x2`, `a=('{a,b}')` stays literal.
-        let Some(braced) = self.brace_expand_word(word) else {
+        let Some(braced) = self.brace_expand_word(word)? else {
             let fields = self.expand_element_word(word, limit).await?;
             return self.lease_array_fields(fields);
         };

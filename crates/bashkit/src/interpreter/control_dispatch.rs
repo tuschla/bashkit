@@ -229,7 +229,7 @@ macro_rules! for_body {
             let mut vals = Vec::new();
             for w0 in words {
                 // Brace expansion runs first, on the unexpanded word.
-                let braced = $shell.brace_expand_word(w0);
+                let braced = $shell.brace_expand_word(w0)?;
                 for w in braced.as_deref().unwrap_or(std::slice::from_ref(w0)) {
                     let fields = $shell.expand_word_to_fields(w).await?;
 
