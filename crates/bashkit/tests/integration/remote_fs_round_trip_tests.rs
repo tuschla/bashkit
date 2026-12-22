@@ -74,13 +74,13 @@ fn without_ls_times(out: &str) -> String {
     out.lines()
         .map(|line| {
             let fields: Vec<&str> = line.split_whitespace().collect();
-            let is_long = fields.len() >= 5
-                && fields[2].len() == 10
-                && fields[2].as_bytes()[4] == b'-'
-                && fields[3].len() == 5
-                && fields[3].as_bytes()[2] == b':';
+            let is_long = fields.len() >= 8
+                && fields[5].len() == 10
+                && fields[5].as_bytes()[4] == b'-'
+                && fields[6].len() == 5
+                && fields[6].as_bytes()[2] == b':';
             if is_long {
-                format!("{} {} - - {}", fields[0], fields[1], fields[4..].join(" "))
+                format!("{} - - {}", fields[..5].join(" "), fields[7..].join(" "))
             } else {
                 line.to_string()
             }

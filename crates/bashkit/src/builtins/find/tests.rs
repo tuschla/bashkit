@@ -460,7 +460,7 @@ async fn test_find_and_ls_consistency() {
         shell: None,
     };
 
-    let ls_result = Ls.execute(ctx_ls).await.unwrap();
+    let ls_result = Ls::default().execute(ctx_ls).await.unwrap();
 
     // Both should find all the nested content
     assert!(find_result.stdout.contains("top"));

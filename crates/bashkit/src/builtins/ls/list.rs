@@ -54,6 +54,8 @@ pub(super) struct LsOptions {
     pub(super) long: bool,
     pub(super) all: bool,
     pub(super) human: bool,
+    /// Owner and group of every entry in the long format.
+    pub(super) username: String,
     pub(super) one_per_line: bool,
     pub(super) recursive: bool,
     pub(super) sort_by_time: bool,
@@ -82,7 +84,24 @@ pub(super) struct LsOptions {
 ///   -F   Append indicator (/ for dirs, * for executables, @ for symlinks, | for FIFOs)
 ///   -C   List entries in columns (multi-column output)
 ///   -d   List directories themselves, not their contents
-pub struct Ls;
+pub struct Ls {
+    username: String,
+}
+
+impl Ls {
+    /// Create an ls builtin whose `-l` shows `username` as owner and group.
+    pub fn with_username(username: impl Into<String>) -> Self {
+        Self {
+            username: username.into(),
+        }
+    }
+}
+
+impl Default for Ls {
+    fn default() -> Self {
+        Self::with_username(crate::builtins::DEFAULT_USERNAME)
+    }
+}
 
 // Cached `ls` arg surface: pre-built once, cloned per invocation.
 // See `builtins::clap_cache` for why it is built, not just constructed.
@@ -162,6 +181,7 @@ impl Builtin for Ls {
             long: matches.get_flag("long"),
             all: matches.get_flag("all") || matches.get_flag("almost-all"),
             human: matches.get_flag("human-readable"),
+            username: self.username.clone(),
             one_per_line: matches.get_flag("1"),
             recursive: matches.get_flag("recursive"),
             sort_by_time: matches.get_flag("t"),
@@ -259,7 +279,7 @@ impl Builtin for Ls {
                     break;
                 }
                 let mut entry =
-                    format_long_entry(&quote_name(path_str, opts.quoting), metadata, opts.human);
+                    format_long_entry(&quote_name(path_str, opts.quoting), metadata, &opts);
                 push_link_target(&ctx, path, metadata, &mut entry).await;
                 if opts.classify {
                     // Insert suffix before the trailing newline
@@ -386,7 +406,7 @@ async fn list_directory(
             let mut line = format_long_entry(
                 &quote_name(&entry.name, opts.quoting),
                 &entry.metadata,
-                opts.human,
+                opts,
             );
             push_link_target(
                 ctx,
@@ -542,7 +562,11 @@ pub(super) fn format_columns(entries: &[String], terminal_width: usize) -> Strin
     output
 }
 
-pub(super) fn format_long_entry(name: &str, metadata: &crate::fs::Metadata, human: bool) -> String {
+/// One `ls -l` line in GNU's column order: mode, links, owner, group, size,
+/// date, name. The VFS has a single user and no link counts, so every entry
+/// belongs to the sandbox user (as in `find -ls`) and has one link: counting
+/// a directory's subdirectories would cost one listing per row.
+fn format_long_entry(name: &str, metadata: &crate::fs::Metadata, opts: &LsOptions) -> String {
     let file_type = match metadata.file_type {
         FileType::Directory => 'd',
         FileType::Symlink => 'l',
@@ -564,7 +588,7 @@ pub(super) fn format_long_entry(name: &str, metadata: &crate::fs::Metadata, huma
         if mode & 0o001 != 0 { 'x' } else { '-' },
     );
 
-    let size = if human {
+    let size = if opts.human {
         human_readable_size(metadata.size)
     } else {
         format!("{:>8}", metadata.size)
@@ -575,7 +599,8 @@ pub(super) fn format_long_entry(name: &str, metadata: &crate::fs::Metadata, huma
         .format("%Y-%m-%d %H:%M")
         .to_string();
 
-    format!("{}{} {} {} {}\n", file_type, perms, size, modified, name)
+    let owner = &opts.username;
+    format!("{file_type}{perms} 1 {owner} {owner} {size} {modified} {name}\n")
 }
 
 fn human_readable_size(size: u64) -> String {

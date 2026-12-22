@@ -45,7 +45,7 @@ async fn test_ls_empty_dir() {
         shell: None,
     };
 
-    let result = Ls.execute(ctx).await.unwrap();
+    let result = Ls::default().execute(ctx).await.unwrap();
     assert_eq!(result.exit_code, 0);
     assert_eq!(result.stdout, "");
 }
@@ -80,7 +80,7 @@ async fn test_ls_with_files() {
         shell: None,
     };
 
-    let result = Ls.execute(ctx).await.unwrap();
+    let result = Ls::default().execute(ctx).await.unwrap();
     assert_eq!(result.exit_code, 0);
     assert!(result.stdout.contains("file1.txt"));
     assert!(result.stdout.contains("file2.txt"));
@@ -116,7 +116,7 @@ async fn test_ls_hidden_files() {
         shell: None,
     };
 
-    let result = Ls.execute(ctx).await.unwrap();
+    let result = Ls::default().execute(ctx).await.unwrap();
     assert_eq!(result.exit_code, 0);
     assert!(!result.stdout.contains(".hidden"));
     assert!(result.stdout.contains("visible"));
@@ -139,7 +139,7 @@ async fn test_ls_hidden_files() {
         shell: None,
     };
 
-    let result = Ls.execute(ctx).await.unwrap();
+    let result = Ls::default().execute(ctx).await.unwrap();
     assert_eq!(result.exit_code, 0);
     assert!(result.stdout.contains(".hidden"));
     assert!(result.stdout.contains("visible"));
@@ -171,7 +171,7 @@ async fn test_ls_long_format() {
         shell: None,
     };
 
-    let result = Ls.execute(ctx).await.unwrap();
+    let result = Ls::default().execute(ctx).await.unwrap();
     assert_eq!(result.exit_code, 0);
     // Long format should include permissions
     assert!(result.stdout.contains("rw"));
@@ -200,7 +200,7 @@ async fn test_ls_nonexistent() {
         shell: None,
     };
 
-    let result = Ls.execute(ctx).await.unwrap();
+    let result = Ls::default().execute(ctx).await.unwrap();
     assert_eq!(result.exit_code, 2);
     assert!(result.stderr.contains("No such file or directory"));
 }
@@ -227,7 +227,7 @@ async fn test_ls_invalid_option() {
         shell: None,
     };
 
-    let result = Ls.execute(ctx).await.unwrap();
+    let result = Ls::default().execute(ctx).await.unwrap();
     assert_eq!(result.exit_code, 2);
     // clap-rendered diagnostic differs from GNU coreutils' wording
     // ("invalid option") but both flag the unknown short flag.
@@ -270,7 +270,7 @@ async fn test_ls_sort_by_time() {
         shell: None,
     };
 
-    let result = Ls.execute(ctx).await.unwrap();
+    let result = Ls::default().execute(ctx).await.unwrap();
     assert_eq!(result.exit_code, 0);
     // -t should be accepted (not cause an error)
     assert!(result.stdout.contains("older.txt"));
@@ -303,7 +303,7 @@ async fn test_ls_file() {
         shell: None,
     };
 
-    let result = Ls.execute(ctx).await.unwrap();
+    let result = Ls::default().execute(ctx).await.unwrap();
     assert_eq!(result.exit_code, 0);
     assert!(result.stdout.contains("test.txt"));
 }
@@ -338,7 +338,7 @@ async fn test_ls_recursive() {
         shell: None,
     };
 
-    let result = Ls.execute(ctx).await.unwrap();
+    let result = Ls::default().execute(ctx).await.unwrap();
     assert_eq!(result.exit_code, 0);
     assert!(result.stdout.contains("file.txt"));
     assert!(result.stdout.contains("subdir"));
@@ -362,7 +362,7 @@ async fn test_ls_recursive() {
 async fn ls_ignores_host_time_style_and_tabsize() {
     // SAFETY: serial_test::serial serializes against other tests that
     // touch the process env. Setting + unsetting around a single
-    // bashkit `Ls.execute()` is the only way to exercise the
+    // bashkit `Ls::default().execute()` is the only way to exercise the
     // sandbox-leak regression: we're asserting bashkit does NOT
     // observe these even when they're present on the host process.
     unsafe {
@@ -390,7 +390,7 @@ async fn ls_ignores_host_time_style_and_tabsize() {
         shell: None,
     };
 
-    let result = Ls.execute(ctx).await.unwrap();
+    let result = Ls::default().execute(ctx).await.unwrap();
 
     unsafe {
         std::env::remove_var("TIME_STYLE");
@@ -443,7 +443,7 @@ async fn ls_honors_virtual_env_time_style() {
         shell: None,
     };
 
-    let result = Ls.execute(ctx).await.unwrap();
+    let result = Ls::default().execute(ctx).await.unwrap();
 
     assert_eq!(
         result.exit_code, 2,
@@ -488,7 +488,7 @@ async fn ls_argv_time_style_overrides_virtual_env() {
         ssh_client: None,
         shell: None,
     };
-    let result = Ls.execute(ctx).await.unwrap();
+    let result = Ls::default().execute(ctx).await.unwrap();
     // Same unsupported-option gate as the virtual-env-only test;
     // the precedence-correctness signal is that we don't see
     // *two* sources or a clap parse failure complaining about
@@ -534,7 +534,7 @@ async fn test_ls_recursive_deep() {
         shell: None,
     };
 
-    let result = Ls.execute(ctx).await.unwrap();
+    let result = Ls::default().execute(ctx).await.unwrap();
     assert_eq!(result.exit_code, 0);
 
     // Should list all directories and their contents
@@ -771,7 +771,7 @@ async fn test_ls_recursive_with_overlay_fs() {
         shell: None,
     };
 
-    let result = Ls.execute(ctx).await.unwrap();
+    let result = Ls::default().execute(ctx).await.unwrap();
     assert_eq!(result.exit_code, 0);
 
     assert!(result.stdout.contains("base.txt"), "Should list base.txt");
@@ -823,7 +823,7 @@ async fn test_ls_recursive_with_mountable_fs() {
         shell: None,
     };
 
-    let result = Ls.execute(ctx).await.unwrap();
+    let result = Ls::default().execute(ctx).await.unwrap();
     assert_eq!(result.exit_code, 0);
 
     assert!(result.stdout.contains("a"), "Should list directory a");
@@ -866,7 +866,7 @@ async fn test_ls_root_directory() {
         shell: None,
     };
 
-    let result = Ls.execute(ctx).await.unwrap();
+    let result = Ls::default().execute(ctx).await.unwrap();
     assert_eq!(
         result.exit_code, 0,
         "ls / should succeed: {}",
@@ -904,7 +904,7 @@ async fn test_ls_dot_from_root() {
         shell: None,
     };
 
-    let result = Ls.execute(ctx).await.unwrap();
+    let result = Ls::default().execute(ctx).await.unwrap();
     assert_eq!(
         result.exit_code, 0,
         "ls . from / should succeed: {}",
@@ -940,7 +940,7 @@ async fn test_ls_default_from_root() {
         shell: None,
     };
 
-    let result = Ls.execute(ctx).await.unwrap();
+    let result = Ls::default().execute(ctx).await.unwrap();
     assert_eq!(
         result.exit_code, 0,
         "ls from / should succeed: {}",
@@ -980,7 +980,7 @@ async fn test_ls_root_with_overlay_fs() {
         shell: None,
     };
 
-    let result = Ls.execute(ctx).await.unwrap();
+    let result = Ls::default().execute(ctx).await.unwrap();
     assert_eq!(
         result.exit_code, 0,
         "ls / with overlay should succeed: {}",
@@ -1020,7 +1020,7 @@ async fn test_ls_dot_from_root_with_overlay_fs() {
         shell: None,
     };
 
-    let result = Ls.execute(ctx).await.unwrap();
+    let result = Ls::default().execute(ctx).await.unwrap();
     assert_eq!(
         result.exit_code, 0,
         "ls . from / with overlay should succeed: {}",
@@ -1073,7 +1073,7 @@ async fn test_ls_nonexistent_path() {
         shell: None,
     };
 
-    let result = Ls.execute(ctx).await.unwrap();
+    let result = Ls::default().execute(ctx).await.unwrap();
     assert_eq!(result.exit_code, 2, "ls on nonexistent path should fail");
     assert!(
         result.stderr.contains("No such file or directory"),
@@ -1107,7 +1107,7 @@ async fn test_ls_path_traversal_normalized() {
         shell: None,
     };
 
-    let result = Ls.execute(ctx).await.unwrap();
+    let result = Ls::default().execute(ctx).await.unwrap();
     // /home/user is an empty directory by default, so it should succeed with empty output
     assert_eq!(
         result.exit_code, 0,
@@ -1142,7 +1142,7 @@ async fn test_ls_excessive_dotdot_stays_at_root() {
         shell: None,
     };
 
-    let result = Ls.execute(ctx).await.unwrap();
+    let result = Ls::default().execute(ctx).await.unwrap();
     assert_eq!(
         result.exit_code, 0,
         "Excessive .. should normalize to root: {}",
@@ -1179,7 +1179,7 @@ async fn test_ls_dot_in_middle_of_path() {
         shell: None,
     };
 
-    let result = Ls.execute(ctx).await.unwrap();
+    let result = Ls::default().execute(ctx).await.unwrap();
     assert_eq!(
         result.exit_code, 0,
         "Path with . components should work: {}",
@@ -1218,7 +1218,7 @@ async fn test_ls_long_format_shows_correct_file_size() {
         shell: None,
     };
 
-    let result = Ls.execute(ctx).await.unwrap();
+    let result = Ls::default().execute(ctx).await.unwrap();
     assert_eq!(result.exit_code, 0);
     // File size should be 12 bytes (content.len())
     assert!(
@@ -1253,10 +1253,10 @@ async fn test_ls_long_format_empty_file_shows_zero_size() {
         shell: None,
     };
 
-    let result = Ls.execute(ctx).await.unwrap();
+    let result = Ls::default().execute(ctx).await.unwrap();
     assert_eq!(result.exit_code, 0);
     // Empty file should show size 0
-    // Format is: -rw-r--r--        0 YYYY-MM-DD HH:MM empty.txt
+    // Format is: -rw-r--r-- 1 sandbox sandbox        0 YYYY-MM-DD HH:MM empty.txt
     assert!(
         result.stdout.contains("       0"),
         "Expected size 0 in output, got: {}",
@@ -1289,10 +1289,10 @@ async fn test_ls_long_format_directory_shows_zero_size() {
         shell: None,
     };
 
-    let result = Ls.execute(ctx).await.unwrap();
+    let result = Ls::default().execute(ctx).await.unwrap();
     assert_eq!(result.exit_code, 0);
     // Directory line should contain size 0
-    // Format is: drwxr-xr-x        0 YYYY-MM-DD HH:MM subdir
+    // Format is: drwxr-xr-x 1 sandbox sandbox        0 YYYY-MM-DD HH:MM subdir
     let lines: Vec<&str> = result.stdout.lines().collect();
     let subdir_line = lines.iter().find(|l| l.contains("subdir")).unwrap();
     assert!(
@@ -1337,7 +1337,7 @@ async fn test_ls_long_format_multiple_files_correct_sizes() {
         shell: None,
     };
 
-    let result = Ls.execute(ctx).await.unwrap();
+    let result = Ls::default().execute(ctx).await.unwrap();
     assert_eq!(result.exit_code, 0);
 
     let lines: Vec<&str> = result.stdout.lines().collect();
@@ -1431,7 +1431,7 @@ async fn test_ls_directory_flag() {
         shell: None,
     };
 
-    let result = Ls.execute(ctx).await.unwrap();
+    let result = Ls::default().execute(ctx).await.unwrap();
     assert_eq!(result.exit_code, 0, "stderr: {}", result.stderr);
     assert_eq!(result.stdout, "subdir\n");
     // The directory's contents must NOT be listed.
@@ -1463,7 +1463,7 @@ async fn test_ls_directory_long_flag() {
         shell: None,
     };
 
-    let result = Ls.execute(ctx).await.unwrap();
+    let result = Ls::default().execute(ctx).await.unwrap();
     assert_eq!(result.exit_code, 0, "stderr: {}", result.stderr);
     assert_eq!(result.stdout, "d1\n");
 }
@@ -1498,7 +1498,7 @@ async fn test_ls_directory_multiple() {
         shell: None,
     };
 
-    let result = Ls.execute(ctx).await.unwrap();
+    let result = Ls::default().execute(ctx).await.unwrap();
     assert_eq!(result.exit_code, 0, "stderr: {}", result.stderr);
     assert!(result.stdout.contains("alpha"));
     assert!(result.stdout.contains("beta"));
@@ -1532,7 +1532,7 @@ async fn test_ls_directory_classify() {
         shell: None,
     };
 
-    let result = Ls.execute(ctx).await.unwrap();
+    let result = Ls::default().execute(ctx).await.unwrap();
     assert_eq!(result.exit_code, 0, "stderr: {}", result.stderr);
     assert_eq!(result.stdout, "mydir/\n");
 }
@@ -1571,7 +1571,7 @@ async fn ls_long_date_for(mtime_secs: u64) -> String {
         shell: None,
     };
 
-    let result = Ls.execute(ctx).await.unwrap();
+    let result = Ls::default().execute(ctx).await.unwrap();
     assert_eq!(result.exit_code, 0, "stderr: {}", result.stderr);
     result.stdout.to_string()
 }
